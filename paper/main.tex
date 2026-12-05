@@ -1,0 +1,233 @@
+% SANC controlled study -- Springer proceedings (LNCS/LNNS/LNEE share the llncs class)
+% Build: latexmk -pdf main.tex   (tables, figures and numbers.tex come from make_tables.py)
+%
+% Markers used in this draft (remove every one before submission):
+%   [NOT VERIFIED]        a fact we could not check against a file or source
+%   [EXPERIMENT PENDING]  needs a run that has not been done
+%   [TEAM]                needs a decision or text from the authors
+\documentclass[runningheads]{llncs}
+\usepackage[T1]{fontenc}
+\usepackage{graphicx}
+\usepackage{amsmath,amssymb}
+\usepackage{booktabs}
+\usepackage{xcolor}
+\usepackage[hidelinks]{hyperref}
+\input{numbers}
+\makeatletter\let\tabinput\@@input\makeatother  % \input that works inside tabular
+
+\emergencystretch=1.5em
+\newcommand{\todo}[1]{\textcolor{red}{[#1]}}
+\newif\ifanon
+\anontrue   % blind review: set \anonfalse for the camera-ready version
+
+\begin{document}
+
+\title{Does Saliency-Coloured Diffusion Noise Help Low-Light Medical Image Enhancement? A Controlled Study}
+\titlerunning{Saliency-Coloured Diffusion Noise: A Controlled Study}
+
+\ifanon
+\author{Anonymous Authors}
+\institute{Anonymous Institution}
+\else
+\author{Madhav \and Meghna \and Pavithra \and Riduvarshini \and Divya Udayan J}
+\authorrunning{Madhav et al.}
+\institute{Amrita Vishwa Vidyapeetham, India \\ \todo{TEAM: full names, author order, department, campus, e-mails, ORCIDs}}
+\fi
+
+\maketitle
+
+\begin{abstract}
+Structure-Adaptive Noise Colouring (SANC) replaces the white Gaussian noise of a conditional diffusion model with noise whose spectrum is shaped per pixel by a saliency map: high-frequency noise in salient regions, low-frequency noise in the background. We test whether this helps low-light enhancement of medical images in a controlled study: one documented degradation on Kvasir-SEG, ORIGA and HAM10000 ($n=\nNtest$ test images); the same network, data and schedule for white, SANC and variance-normalised SANC noise; three training seeds per arm; a sampler that injects the coloured noise at every step; and a structure metric from a segmenter trained only on well-lit images. Diffusion clearly beats classical enhancement: white-noise diffusion exceeds the best classical baseline by \nGainVsWhitePSNRexp~dB exposure-normalised PSNR and \nGainVsWhiteDice~Dice. SANC does not clearly beat matched white noise. Its mean exposure-normalised PSNR gain is \nDSANCEtaOnePSNRexpnormMean~dB, but the per-seed gains are \nDSANCEtaOnePSNRexpnormSeedA, \nDSANCEtaOnePSNRexpnormSeedB{} and \nDSANCEtaOnePSNRexpnormSeedC~dB, and the gain comes from one dataset. SSIM rises by \nDSANCEtaOneSSIMMean{} (mostly from one seed), LPIPS worsens by \nDSANCEtaOneLPIPSMean, and segmentation Dice does not change. Across the three seeds no difference is significant, while the seed-to-seed spread of the white-noise models alone is \nWhiteOnePSNRexpRange~dB. We report this as a negative result and release the code and per-image scores.
+
+\keywords{Diffusion models \and Low-light enhancement \and Coloured noise \and Medical imaging \and Negative result}
+\end{abstract}
+
+% =====================================================================
+\section{Introduction}
+Medical images are often captured under poor or uneven illumination: endoscopes light a small field from close range, fundus cameras limit light exposure, and dermoscopy images vary with the device. Low-light enhancement must raise brightness without destroying the fine structures that clinicians and downstream algorithms rely on, such as polyp borders, the optic disc rim and lesion boundaries. Conditional denoising diffusion models~\cite{ho2020ddpm,song2021ddim} are strong at this kind of image-to-image restoration, and several low-light diffusion methods exist for natural~\cite{zhou2023pydiff,hou2023gsad} and endoscopic~\cite{bai2023llcaps} images.
+
+All of these methods use white noise. Recent work shows that the noise does not have to be white: blue noise~\cite{huang2024bluenoise}, non-isotropic Gaussian noise~\cite{voleti2022nonisotropic} and frequency-dependent corruption~\cite{hoogeboom2023blurring} have all been used in diffusion models. SANC goes one step further and makes the noise spectrum depend on the image content: a saliency network marks structurally important pixels, which receive high-frequency noise, while the background receives low-frequency noise. The intuition is that the network then learns to restore fine detail where it matters.
+
+A preliminary implementation of SANC suggested gains, but a methodology audit found confounds that made those results uninterpretable: the noise schedule did not reach pure noise, so the output brightness was set by the sampler's start state; there was no white-noise model with the same network and inputs; two of the three degradations were close to a noiseless global gain; the structure metric used the saliency network itself; and the deterministic sampler never injected coloured noise after the first step. This paper removes these confounds and asks one question:
+
+\emph{With everything else held fixed, does colouring the diffusion noise by saliency improve low-light medical image enhancement over white noise?}
+
+Our contributions are:
+\begin{enumerate}
+\item A controlled comparison of white, SANC and variance-normalised SANC noise with a matched network, schedule, data and training budget, three training seeds per arm, and a sampler that injects the coloured noise at every step.
+\item An evaluation protocol that separates exposure from structure: exposure-normalised fidelity metrics and a fixed segmenter trained only on well-lit references.
+\item A negative result: diffusion beats classical enhancement by a wide margin, but SANC's advantage over white noise is small, inconsistent across seeds and datasets, and absent for segmentation. The spread between training seeds is an order of magnitude larger than the effect of the noise colour.
+\end{enumerate}
+
+% =====================================================================
+\section{Related Work}
+\textbf{Low-light enhancement.} Classical methods adjust intensity globally (gain, gamma) or locally (CLAHE~\cite{zuiderveld1994clahe}); learned methods include Retinex decompositions~\cite{wei2018retinexnet} and, more recently, diffusion models. PyDiff~\cite{zhou2023pydiff} uses a pyramid diffusion process, and GSAD~\cite{hou2023gsad} regularises the diffusion trajectory with global structure and uncertainty. In medical imaging, LLCaps~\cite{bai2023llcaps} enhances capsule endoscopy with wavelet attention and reverse diffusion. These methods put structure into the network or the loss; SANC puts it into the noise.
+
+\textbf{Non-white noise in diffusion.} Voleti et al.~\cite{voleti2022nonisotropic} derive score-based diffusion with non-isotropic Gaussian noise, of which SANC's saliency-dependent covariance is a special case. Blurring diffusion~\cite{hoogeboom2023blurring} corrupts frequencies at different rates, and Huang et al.~\cite{huang2024bluenoise} mix correlated blue noise into the diffusion process. To our knowledge these methods do not condition the noise spectrum on image content.
+
+\textbf{Schedules and start states.} Lin et al.~\cite{lin2024flawed} show that schedules whose final state is not pure noise cause a train/test mismatch that limits brightness, which is exactly the failure we diagnose in Sect.~\ref{sec:e0}. Mean-reverting SDEs~\cite{luo2023irsde} and residual shifting~\cite{yue2023resshift} instead start from the degraded image by design. We use the simplest fix, a long linear schedule sampled from pure noise.
+
+% =====================================================================
+\section{Method}
+\subsection{Conditional diffusion}
+Given a low-light image $I_\mathrm{low}$ and its well-lit reference $x_0$, a saliency U-Net~\cite{ronneberger2015unet} trained on low-light inputs predicts $M=s(I_\mathrm{low})\in[0,1]^{H\times W}$. The forward process is $x_t=\sqrt{\bar\alpha_t}\,x_0+\sqrt{1-\bar\alpha_t}\,\epsilon$ with $\epsilon=\mathcal{C}(z,M)$, $z\sim\mathcal{N}(0,I)$, where $\mathcal{C}$ is the colouring operator below ($\mathcal{C}(z,M)=z$ for white noise). A dual-branch U-Net $\epsilon_\theta(x_t,I_\mathrm{low},M,t)$ with separate illumination and detail decoders and attention fusion takes the 7-channel input $[x_t,I_\mathrm{low},M]$ and is trained with $\lVert\epsilon_\theta-\epsilon\rVert^2$. With coloured $\epsilon$ this plain MSE is a reweighted surrogate of the likelihood bound, not the bound itself.
+
+\subsection{SANC colouring}
+Let $r(f)$ be the radial frequency normalised to $[0,1]$. Three Gaussian bands $B_k(f)\propto\exp(-(r-c_k)^2/2\cdot0.2^2)$ with centres $c=(0.15,0.45,0.80)$ are normalised to sum to one. With $Z=\mathcal{F}(z)$ and band components $n_k=\mathcal{F}^{-1}(B_kZ)$, SANC mixes them with saliency-dependent weights
+\begin{equation}
+\begin{gathered}
+\epsilon=\operatorname{std}\Big(w_\mathrm{L}(M)\,n_1+w_\mathrm{M}\,n_2+w_\mathrm{H}(M)\,n_3\Big),\\
+w_\mathrm{L}=0.55-0.35M,\quad w_\mathrm{M}=0.30,\quad w_\mathrm{H}=0.15+0.35M,
+\end{gathered}
+\end{equation}
+where $\operatorname{std}$ standardises each image to zero mean and unit variance. Because the bands overlap, the per-pixel variance $w(M)^\top C\,w(M)$, with $C_{kl}=\overline{B_kB_l}$, also depends on $M$: salient pixels receive \nVarRatioSANC$\times$ the noise variance of background pixels (Fig.~\ref{fig:noise}). SANC therefore changes both the spectrum and the amplitude of the noise. To separate the two we also test \emph{SANC-norm}, which divides $\epsilon$ by $\sqrt{w(M)^\top C\,w(M)}$ before standardising; this brings the variance ratio to \nVarRatioSANCnorm\ and leaves only the spectral change.
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=\textwidth]{figures/noise.pdf}
+\caption{Noise fields for a disc-shaped saliency map covering 20\% of a $128\times128$ image (same $z$ in all panels). The ratio is the salient/background noise variance over 400 draws. Plain SANC also raises the noise amplitude in salient regions; SANC-norm changes only the spectrum.}
+\label{fig:noise}
+\end{figure}
+
+\subsection{Sampling with coloured noise}
+We use the generalised DDIM sampler~\cite{song2021ddim} with 50 steps from $t=T-1$, starting from pure coloured noise $x_{T-1}=\sqrt{1-\bar\alpha_{T-1}}\,\mathcal{C}(z,M)$. The predicted $\hat x_0$ is clipped to $[0,1]$ at each step. With $\eta=1$ (DDPM-like) the fresh noise added at every step is coloured by the same $\mathcal{C}$ used in training, so the colour can act throughout sampling; with $\eta=0$ the sampler is deterministic and the colour enters only through the start state and the learned $\epsilon_\theta$. We treat $\eta=1$ as the main setting because only it lets the colour act at every step.
+
+% =====================================================================
+\section{Experimental Setup}
+\subsection{Data and degradation}
+We use Kvasir-SEG~\cite{jha2020kvasir} (colonoscopy), ORIGA~\cite{zhang2010origa} (fundus) and HAM10000~\cite{tschandl2018ham} (dermoscopy) at $128\times128$, 2{,}300 images in total, with a segmentation mask for each image. The test split has \nNtest\ images (\nNKvasirseg\ Kvasir-SEG, \nNORIGA\ ORIGA, \nNHAM\ HAM10000)\footnote{The Kvasir-SEG test split lists 150 images; 149 were scored. \todo{NOT VERIFIED: reason for the missing image}}. Validation uses the Kvasir-SEG validation split plus 10\% of the ORIGA and HAM10000 training images. Every well-lit image is degraded by the same documented model
+\begin{equation}
+I_\mathrm{low}=\operatorname{clip}\big((g\,x_0)^{\gamma}+n\big),\quad g=0.40,\;\gamma=1.5,\;n\sim\mathcal{N}(0,0.01^2),
+\end{equation}
+quantised to 8 bits and stored losslessly. The mean test intensity drops from \nRefMeanInt\ to \nLowmeanintensity. The degradation is synthetic; Sect.~\ref{sec:limits} discusses what this means.
+
+\subsection{Models}
+\textbf{Saliency network $s$.} U-Net trained on low-light inputs with BCE + Dice loss (Adam, learning rate $10^{-4}$, 20 epochs, best validation Dice). It is frozen and shared by all arms.
+
+\textbf{Diffusion arms.} White, SANC and SANC-norm use the same dual-branch U-Net (base width 64, time embedding 128), the same linear schedule with $T=1000$ and $\beta_t$ from $10^{-4}$ to $0.02$ ($\bar\alpha_T\approx4\times10^{-5}$, i.e.\ almost pure noise), AdamW~\cite{loshchilov2019adamw} (learning rate $10^{-4}$, weight decay $10^{-4}$), batch size 8 and 30 epochs. Each arm is trained with seeds 42, 43 and 44 (9 models). All models were trained on Colab T4 GPUs. \todo{NOT VERIFIED: training time per model}
+
+\textbf{Baselines.} The low-light input; a fixed gain of 1.8; CLAHE~\cite{zuiderveld1994clahe} on the L channel of Lab (clip limit 2, $8\times8$ tiles); and a least-squares global gain fitted per dataset on the training set, which is the best possible global brightness correction. \todo{EXPERIMENT PENDING: published learned baselines, e.g.\ a Retinex network or a published low-light diffusion model, are not included.}
+
+\subsection{Metrics and statistics}
+\textbf{Fidelity.} PSNR, SSIM~\cite{wang2004ssim} and LPIPS (AlexNet)~\cite{zhang2018lpips} against the well-lit reference. Because a method can lose PSNR through exposure alone, we also report exposure-normalised PSNR (PSNR$_\mathrm{exp}$): the output is multiplied by the per-image least-squares gain onto the reference before scoring. This gain uses the reference, so PSNR$_\mathrm{exp}$ is a diagnostic of structure under ideal exposure, not a deployable score.
+
+\textbf{Structure.} SegNL is a U-Net trained on \emph{well-lit} references only (20 epochs) and frozen; it is not the saliency network. We segment each enhanced image with SegNL and report Dice and boundary F1 (2-pixel tolerance) against the ground-truth mask. SegNL reaches Dice \nRefDice\ on the well-lit references, the ceiling for this metric.
+
+\textbf{Statistics.} Each image's scores are first averaged over the three training seeds; the image is the unit. For each method versus white noise ($\eta=1$) we report the mean paired difference, a 95\% bootstrap CI (10{,}000 resamples, stratified by dataset), the Wilcoxon signed-rank test~\cite{wilcoxon1945} with Holm correction~\cite{holm1979} across methods per metric, and the fraction of images improved. Image-level tests treat the three trained models as fixed and therefore ignore training variance~\cite{bouthillier2021variance}. We therefore also report the difference for each seed separately and a one-sample $t$-test over the three per-seed differences. With three seeds this test has little power; we use it to judge consistency, not to claim significance.
+
+% =====================================================================
+\section{Results}
+\subsection{Why the start state had to change}\label{sec:e0}
+Table~\ref{tab:e0} uses the preliminary SANC checkpoint ($T=100$, $\bar\alpha_{99}=0.36$) on its original data (\nEZeroN\ test images) and varies only the image from which deterministic sampling starts. The output intensity follows the start state: \nEZeroZerosInt\ from zeros, \nEZeroLowInt\ from the low-light input and \nEZeroOracleInt\ from the reference itself, against a reference mean of \nEZeroRefInt. Even the oracle start (\nEZeroOraclePSNR~dB) does not reach a fitted global gain (\nEZeroFitGainPSNR~dB), because those degradations were close to a pure gain. This is the schedule failure described by Lin et al.~\cite{lin2024flawed}, and it motivated the $T=1000$ schedule, the noisy degradation and sampling from pure noise used for all later results.
+
+\begin{table}[t]
+\centering
+\caption{Start-state diagnostic on the preliminary checkpoint (deterministic DDIM, 25 steps). Brightness follows the start state, not the input.}
+\label{tab:e0}
+\begin{tabular}{lrrrrr}
+\toprule
+Method / start state & PSNR & PSNR$_\mathrm{exp}$ & SSIM & LPIPS$\downarrow$ & mean int. \\
+\midrule
+\tabinput tables/e0.tex 
+\bottomrule
+\end{tabular}
+\end{table}
+
+\subsection{Diffusion versus classical enhancement}
+Table~\ref{tab:main} gives the main results. All diffusion models restore exposure (mean intensity \nWhiteEtaOnemeanintensity\ for white noise, $\eta=1$, against \nRefMeanInt\ for the references), whereas the gain and CLAHE baselines remain dark. Even after exposure normalisation, white-noise diffusion with $\eta=1$ beats the fitted gain by \nGainVsWhitePSNRexp~dB PSNR$_\mathrm{exp}$ (\nWhiteEtaOnePSNRexpnorm\ vs.\ \nGainPSNRexpnorm) on every test image. On SegNL Dice it reaches \nWhiteEtaOneSegNLDice\ against \nGainSegNLDice\ for the fitted gain and \nRefDice\ for the references. Stochastic sampling helps: $\eta=1$ is better than $\eta=0$ by \nEtaGainPSNRexpMin--\nEtaGainPSNRexpMax~dB PSNR$_\mathrm{exp}$ for every white-noise seed.
+
+\begin{table}[t]
+\centering
+\caption{Test results ($n=\nNtest$). Diffusion rows: mean over images and seeds, $\pm$ SD of the three per-seed means. PSNR$_\mathrm{exp}$: exposure-normalised PSNR. Dice and BF1 from the fixed SegNL segmenter.}
+\label{tab:main}
+\setlength{\tabcolsep}{3pt}
+\scriptsize
+\resizebox{\textwidth}{!}{%
+\begin{tabular}{lrrrrrrr}
+\toprule
+Method & PSNR & PSNR$_\mathrm{exp}$ & SSIM & LPIPS$\downarrow$ & Dice & BF1 & mean int. \\
+\midrule
+\tabinput tables/main.tex 
+\bottomrule
+\end{tabular}}
+\end{table}
+
+\subsection{SANC versus matched white noise}
+Table~\ref{tab:diff} and Fig.~\ref{fig:seeds} compare each coloured arm with white noise trained with the same seed.
+
+\textbf{Fidelity.} With $\eta=1$, SANC raises PSNR$_\mathrm{exp}$ by \nDSANCEtaOnePSNRexpnormMean~dB on average (image-level 95\% CI [\nDSANCEtaOnePSNRexpnormLo, \nDSANCEtaOnePSNRexpnormHi], \nDSANCEtaOnePSNRexpnormFrac\% of images improved). This is close to the 0.25~dB practical threshold fixed in our analysis plan, and it is not consistent across training seeds: \nDSANCEtaOnePSNRexpnormSeedA, \nDSANCEtaOnePSNRexpnormSeedB\ and \nDSANCEtaOnePSNRexpnormSeedC~dB (seed-level $p=\nDSANCEtaOnePSNRexpnormP$). Raw PSNR changes sign across seeds too (\nDSANCEtaOnePSNRSeedA, \nDSANCEtaOnePSNRSeedB, \nDSANCEtaOnePSNRSeedC~dB). SANC-norm gives \nDSANCnormEtaOnePSNRexpnormMean~dB PSNR$_\mathrm{exp}$ (\nDSANCnormEtaOnePSNRexpnormSeedA, \nDSANCnormEtaOnePSNRexpnormSeedB, \nDSANCnormEtaOnePSNRexpnormSeedC); its raw PSNR is higher than white noise on all three seeds (\nDSANCnormEtaOnePSNRSeedA, \nDSANCnormEtaOnePSNRSeedB, \nDSANCnormEtaOnePSNRSeedC~dB, $p=\nDSANCnormEtaOnePSNRP$), which partly reflects exposure, since the advantage shrinks after exposure normalisation.
+
+\textbf{Perceptual quality.} SSIM rises by \nDSANCEtaOneSSIMMean, and every image improves once scores are averaged over seeds. Per seed, however, the gain is \nDSANCEtaOneSSIMSeedA, \nDSANCEtaOneSSIMSeedB\ and \nDSANCEtaOneSSIMSeedC: it comes almost entirely from seed 43, where the SANC model happens to be much stronger than its white-noise partner. LPIPS worsens by \nDSANCEtaOneLPIPSMean\ on average, again with mixed signs across seeds (\nDSANCEtaOneLPIPSSeedA, \nDSANCEtaOneLPIPSSeedB, \nDSANCEtaOneLPIPSSeedC). SANC-norm shows the same pattern.
+
+\textbf{Structure.} SegNL Dice does not change meaningfully for SANC (\nDSANCEtaOneSegNLDiceMean; positive on all three seeds but never above 0.006; CI [\nDSANCEtaOneSegNLDiceLo, \nDSANCEtaOneSegNLDiceHi], Holm $p=\nDSANCEtaOneSegNLDiceHolm$) and falls slightly for SANC-norm (\nDSANCnormEtaOneSegNLDiceMean). Colouring the noise by saliency does not make the outputs easier to segment.
+
+\textbf{Dataset dependence.} The PSNR$_\mathrm{exp}$ gain comes from Kvasir-SEG (\nDSSANCKvasirsegPSNRexp~dB); on ORIGA (\nDSSANCORIGAPSNRexp) and HAM10000 (\nDSSANCHAMPSNRexp) it is absent (Table~\ref{tab:ds}). The SSIM and LPIPS shifts have the same sign on all three datasets.
+
+\textbf{Deterministic sampling.} With $\eta=0$, SANC beats white noise in PSNR$_\mathrm{exp}$ on all three seeds (\nDSANCEtaZeroPSNRexpnormSeedA, \nDSANCEtaZeroPSNRexpnormSeedB, \nDSANCEtaZeroPSNRexpnormSeedC~dB; $p=\nDSANCEtaZeroPSNRexpnormP$), the most consistent effect in the study. But raw PSNR, SSIM, LPIPS and Dice change sign across seeds, and every $\eta=0$ model is \nEtaGapAllMin--\nEtaGapAllMax~dB PSNR$_\mathrm{exp}$ worse than the same model sampled with $\eta=1$, so this is not the setting a practitioner would choose.
+
+\begin{table}[t]
+\centering
+\caption{Coloured arm minus white noise with the same seed and $\eta$. Seeds 42/43/44: difference of test-set means. $p$: one-sample $t$-test over the three seeds. CI and ``better'': image-level paired bootstrap after averaging seeds (main setting $\eta=1$ only). LPIPS: lower is better, so a positive difference is worse.}
+\label{tab:diff}
+\setlength{\tabcolsep}{3pt}
+\scriptsize
+\resizebox{\textwidth}{!}{%
+\begin{tabular}{llrrrrrrr}
+\toprule
+Arm & Metric & s42 & s43 & s44 & mean & $p$ & 95\% CI & better \\
+\midrule
+\tabinput tables/sanc_vs_white.tex 
+\bottomrule
+\end{tabular}}
+\end{table}
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=\textwidth]{figures/seed_diffs.pdf}
+\caption{Per-seed difference to white noise (dots: seeds 42/43/44; bars: mean). Circles $\eta=1$, squares $\eta=0$. Among the plotted metrics, only PSNR$_\mathrm{exp}$ at $\eta=0$ is better than white noise for every seed of both coloured arms.}
+\label{fig:seeds}
+\end{figure}
+
+\begin{table}[t]
+\centering
+\caption{Coloured arm minus white noise per dataset ($\eta=1$, images averaged over seeds).}
+\label{tab:ds}
+\setlength{\tabcolsep}{3pt}
+\scriptsize
+\begin{tabular}{lrrrrrrrrr}
+\toprule
+ & & \multicolumn{4}{c}{SANC} & \multicolumn{4}{c}{SANC-norm} \\
+Dataset & $n$ & PSNR$_\mathrm{exp}$ & SSIM & LPIPS & Dice & PSNR$_\mathrm{exp}$ & SSIM & LPIPS & Dice \\
+\midrule
+\tabinput tables/by_dataset.tex 
+\bottomrule
+\end{tabular}
+\end{table}
+
+\todo{EXPERIMENT PENDING: qualitative figure (one image per dataset: low-light, fitted gain, white $\eta=1$, SANC $\eta=1$, reference, plus difference maps). Needs a short sampling run on Colab with the existing checkpoints.}
+
+% =====================================================================
+\section{Discussion and Limitations}\label{sec:limits}
+\textbf{What the result means.} Once the start-state confound is removed and white noise gets the same network and training, saliency-coloured noise behaves like a small change to the training recipe rather than a structural prior. Its effect on fidelity is about a quarter of a decibel and varies in sign with the training seed, while the training seed alone moves the white-noise model by \nWhiteOnePSNRexpRange~dB PSNR$_\mathrm{exp}$ (\nWhiteOnePSNRexpMin--\nWhiteOnePSNRexpMax). Image-level tests on seed-averaged scores call almost every SANC difference significant ($p<10^{-13}$ for PSNR$_\mathrm{exp}$, SSIM and LPIPS), but these tests condition on three particular models; at the level of independent training runs none of the differences is significant. The SSIM result shows why this matters: an apparent improvement on 100\% of images comes from a single seed. Had we trained a single seed and reported image-level tests, seed 43 alone would have shown SANC improving PSNR$_\mathrm{exp}$, SSIM, LPIPS and Dice at once.
+
+\textbf{Possible reasons.} The colouring is a fixed linear filter of white noise, so a network with enough capacity can learn to invert it; MSE on coloured noise reweights frequencies in the loss but does not add information about structure. The saliency map is predicted from the dark input and is itself imperfect. Plain SANC also changes the local noise amplitude, but SANC-norm, which removes that change, behaves the same, so amplitude is not the explanation.
+
+\textbf{Limitations.} (i)~The degradation is synthetic and global; we have not tested real low-light acquisitions. (ii)~Images are $128\times128$, which limits the frequency range in which colouring can act. (iii)~Three seeds give little power to detect a real effect of about 0.25~dB; more seeds would narrow the seed-level interval. (iv)~We did not run a blue-noise arm, a leave-one-dataset-out evaluation, or published learned baselines. \todo{EXPERIMENT PENDING} (v)~PSNR$_\mathrm{exp}$ uses the reference to set exposure and is a diagnostic only. (vi)~SegNL measures how segmentable an output is, not clinical diagnostic quality, and no reader study was done. (vii)~All arms use one saliency network and one set of SANC band parameters; other parameter choices might behave differently.
+
+% =====================================================================
+\section{Conclusion}
+In a controlled comparison on three medical datasets, conditional diffusion clearly outperforms classical low-light enhancement, but colouring the diffusion noise by saliency gives no reliable benefit over matched white noise: a small fidelity gain that depends on the training seed and the dataset, a small perceptual cost and no structural gain. The largest source of variation in our results is the training seed, not the noise. We recommend that work on structured diffusion noise compare against a white-noise model with the same network and report results per training seed. Code, configurations and per-image scores are available \ifanon[link withheld for review]\else at \url{https://github.com/pn1616/SANC}\fi.
+
+\ifanon\else
+\begin{credits}
+\subsubsection{\ackname} \todo{TEAM: acknowledgements, e.g.\ the guide, compute.}
+
+\subsubsection{Use of AI tools.} \todo{TEAM: the venue requires disclosure. Draft: An AI assistant (Claude, Anthropic) was used to help write analysis code and to draft and edit the text. All experiments were run by the authors; every number is produced by released scripts from logged per-image results, and the authors checked all text and references.}
+
+\subsubsection{\discintname} The authors have no competing interests to declare that are relevant to the content of this article.
+\end{credits}
+\fi
+
+\bibliographystyle{splncs04}
+\bibliography{refs}
+\end{document}
