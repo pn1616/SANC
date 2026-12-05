@@ -269,11 +269,31 @@ def git_commit():
         return "unknown"
 
 
+def _rebase(p):
+    """Map a path recorded under another Drive root onto $SANC_ROOT.
+
+    Metadata CSVs store absolute paths such as
+    /content/drive/MyDrive/SANC/datasets/... . If that file is missing (e.g. the
+    Drive folder is called 'SANC pavithra'), point the part after 'datasets/' at
+    $SANC_ROOT/datasets/. Only the location changes, never the file, so results
+    are unaffected.
+    """
+    if not isinstance(p, str):
+        return p
+    s = p
+    if "/datasets/" not in s or os.path.exists(s):
+        return s
+    cand = C.SANC_ROOT / "datasets" / s.split("/datasets/", 1)[1]
+    return str(cand) if cand.exists() else s
+
+
 def load_metadata(path):
     df = pd.read_csv(path)
     missing = [c for c in C.COMMON_COLUMNS if c not in df.columns]
     if missing:
         raise ValueError(f"{path} lacks columns {missing}")
+    for col in ("original", "low_light", "mask"):
+        df[col] = df[col].map(_rebase)
     return df
 
 
