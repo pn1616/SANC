@@ -18,3 +18,10 @@ venv/
 # OS
 .DS_Store
 Thumbs.db
+paper/*.aux
+paper/*.log
+paper/*.blg
+paper/*.bbl
+paper/*.out
+paper/*.fdb_latexmk
+paper/*.fls
