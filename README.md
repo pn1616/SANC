@@ -23,6 +23,7 @@ x0 ──► x_t = √ᾱ_t x0 + √(1−ᾱ_t) ε_SANC ──► Dual-branch re
 | ✓ Extensions A, B, C implemented and audited | `pipelines/07_extensions_abc` |
 | ✓ Eight-arm ablation (409 images) | `pipelines/08_ablation` |
 | ✓ Leave-one-dataset-out runs | `pipelines/09_leave_one_dataset_out` |
+| ✓ A-SANC, ablation, five-seed comparison, tests on other endoscopy images | `pipelines/12_reviews` (results in `results/12_reviews`) |
 
 ## Repository layout
 
