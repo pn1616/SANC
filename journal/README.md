@@ -16,8 +16,8 @@ Keep images, `.npy` files and checkpoints out of Git. This repository is public,
 
 | File | Purpose | Status |
 |---|---|---|
-| `train.csv`, `val.csv`, `test.csv` | Image pairs in each group, split by site | Planned |
-| `loader.py` | Loads matching 10 m and 5 m patches | Planned |
+| `train.csv`, `val.csv`, `test.csv` | Image pairs in each group, split by site | Added |
+| `loader.py` | Loads matching 10 m and 5 m patches | Added |
 | `sr_noise.py` | The five noise types | Planned |
 | `train_base.py` | Trains the first sharpening model, which is then frozen | Planned |
 | `train_sr.py` | Trains the diffusion model | Planned |
@@ -30,6 +30,27 @@ When you add a file, change its status to "Added". Add a row for anything new.
 ## Data
 
 [SEN2VENµS](https://zenodo.org/records/14603764), downloaded one site at a time.
+
+| Group | Sites | Pairs |
+|---|---|---|
+| Training | NARYN, ANJI, ALSACE, ESGISB-1, KUDALIAR, MAD-AMBO, ATTO | 9,191 |
+| Validation | ESTUAMAR, ES-LTERA, LERIDA-1, SUDOUE-6 | 950 |
+| Test | FR-LQ1, BENGA, JAM2018 | 744 |
+
+- Sites in different groups are at least 237 km apart. ES-LTERA, LERIDA-1 and SUDOUE-6 are neighbours, so they stay together.
+- Pairs with an estimated shift above 1 pixel (5 m) between the two images were removed from every site before training. The estimate is in the `shift_px` column.
+- At most 1,500 pairs per training site and 250 per validation or test site, chosen at random with seed 42.
+- Don't score the test sites before the full runs.
+
+To load the images, copy the data folder from Drive to `/content/data` in Colab, then:
+
+```python
+from loader import make_loader
+dl = make_loader("/content/data", "train", batch_size=8, seed=42)
+```
+
+Each batch has `lr_up` (10 m image enlarged by bicubic), `hr` (real 5 m image), `site` and `patch_id`.
+Values are reflectance in R, G, B order. Use `"sample"` instead of `"train"` for the 50-pair sample.
 
 ## Earlier code to start from
 
