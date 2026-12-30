@@ -39,6 +39,7 @@ SANC/
 ├── pipelines/01 … 09/        one folder per stage, runnable scripts + README
 ├── results/                  numbers, logs and figures extracted from the notebook
 ├── notebooks/                original notebook (outputs stripped)
+├── journal/                  journal extension (satellite images): start at journal/README.md
 ├── requirements.txt
 └── .gitignore
 ```
