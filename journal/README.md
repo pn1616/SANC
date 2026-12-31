@@ -19,9 +19,12 @@ Keep images, `.npy` files and checkpoints out of Git. This repository is public,
 | `train.csv`, `val.csv`, `test.csv` | Image pairs in each group, split by site | Added |
 | `loader.py` | Loads matching 10 m and 5 m patches | Added |
 | `sr_noise.py` | The five noise types | Planned |
-| `train_base.py` | Trains the first sharpening model, which is then frozen | Planned |
-| `train_sr.py` | Trains the diffusion model | Planned |
-| `sample_sr.py` | Produces the final images | Planned |
+| `train_base.py` | Trains the first sharpening model, which is then frozen | Added |
+| `train_sr.py` | Trains the diffusion model | Added |
+| `sample_sr.py` | Produces the final images | Added |
+| `sr_common.py` | Shared parts of the three training and sampling scripts; imports `make_noise` and `highpass` from `sr_noise.py` | Added |
+| `check_base.py` | Compares the frozen model with bicubic at each validation site | Added |
+| `riduvarshini_training.ipynb` | Colab notebook that runs the training and sampling steps in order | Added |
 | `metrics_sr.py` | PSNR, SSIM, LPIPS, spectral angle and cutoff error | Added |
 | `evaluate_sr.py` | Scores bicubic or saved model outputs, one row per image | Added |
 | `stats_sr.py` | Compares the noise types | Added |
