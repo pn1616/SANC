@@ -18,7 +18,8 @@ Keep images, `.npy` files and checkpoints out of Git. This repository is public,
 |---|---|---|
 | `train.csv`, `val.csv`, `test.csv` | Image pairs in each group, split by site | Added |
 | `loader.py` | Loads matching 10 m and 5 m patches | Added |
-| `sr_noise.py` | The five noise types | Planned |
+| `sr_noise.py` | The five noise types and the high-pass filter, with their checks and plot. Do not edit it once training has started | Added |
+| `madhav_noise.ipynb` | Colab notebook that checks the noise and shares the file on Drive | Added |
 | `train_base.py` | Trains the first sharpening model, which is then frozen | Added |
 | `train_sr.py` | Trains the diffusion model | Added |
 | `sample_sr.py` | Produces the final images | Added |
@@ -67,7 +68,7 @@ python tables_sr.py RESULTS/stats_val
 
 - Model outputs are `.npy` files of reflectance, shape `(N, 3, 128, 128)`, in the same order as the split CSV.
 - File names: `sr_<noise>_s<seed>_<split>.npy`, or `base_<split>.npy` for the frozen model. Noise names: `white`, `asanc`, `shuffled`, `global`, `reversed`.
-- `sr_noise.py` must define `highpass(x)`. Until then, the error above and below the cutoff is left out.
+- The error above and below the cutoff uses `highpass(x)` from `sr_noise.py`, so keep that file next to the scripts.
 - The test split is locked. `--final-test` unlocks it for the full runs.
 
 Bicubic on the 950 validation pairs: PSNR 43.18 dB, SSIM 0.8767, LPIPS 0.0984, spectral angle 3.49 degrees.
