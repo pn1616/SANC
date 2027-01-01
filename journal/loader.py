@@ -11,6 +11,11 @@ Values are reflectance (stored integer / 10,000). Channels are R,G,B = B4,B3,B2.
 Small negative values are set to 0 in both images before enlarging. Nothing else is clipped:
 bright targets can exceed 1, and bicubic can still go slightly below 0 near sharp edges.
 
+The two satellites are not perfectly lined up. The CSV files hold the measured shift of every pair
+(fit_down, fit_right, in 5 m pixels, from align_pairs.py). With align=True (the default) the 5 m image is moved
+by that fraction of a pixel onto the 10 m image, in training and in scoring, the same for every method.
+The 10 m input is never changed. The 50-pair sample has no measured shifts and is not moved.
+
 DATA_ROOT holds train.csv, val.csv, test.csv and arrays/<SITE>_lr.npy, <SITE>_hr.npy.
 Split "sample" reads DATA_ROOT/sample/ (sample.csv, sample_lr.npy, sample_hr.npy) instead.
 On Colab, copy DATA_ROOT from Drive to /content first: random reads from Drive are slow.
@@ -30,15 +35,27 @@ def upsample(lr):
     return F.interpolate(lr[None], scale_factor=2, mode="bicubic", align_corners=False)[0]
 
 
+def move(x, down, right, pad=16):
+    """Moves (3,H,W) by a fraction of a pixel with the Fourier shift, which does not blur."""
+    x = F.pad(x[None], (pad,) * 4, mode="reflect")
+    fy = torch.fft.fftfreq(x.shape[-2])[:, None]
+    fx = torch.fft.rfftfreq(x.shape[-1])[None]
+    x = torch.fft.irfft2(torch.fft.rfft2(x) * torch.exp(-2j * np.pi * (fy * down + fx * right)), s=x.shape[-2:])
+    return x[0, :, pad:-pad, pad:-pad]
+
+
 class SRPairs(Dataset):
     """crop: 'random' (training), 'center' (repeatable scoring) or None (whole patch, 256 x 256 at 5 m).
     size is the crop side in 5 m pixels. Crops follow `seed`."""
 
-    def __init__(self, root, split, crop="auto", size=128, augment=None, seed=42):
+    def __init__(self, root, split, crop="auto", size=128, augment=None, seed=42, align=True):
         self.root = root
         self.is_sample = split == "sample"
         csv = os.path.join(root, "sample", "sample.csv") if self.is_sample else os.path.join(root, f"{split}.csv")
         self.df = pd.read_csv(csv, dtype={"patch_id": str, "site": str})
+        self.align = align and not self.is_sample
+        if self.align and not {"fit_down", "fit_right"} <= set(self.df.columns):
+            raise ValueError(f"{csv} has no fit_down and fit_right columns. Run align_pairs.py, or use the CSV files in sanc_journal/v2.")
         self.crop = ("random" if split == "train" else "center") if crop == "auto" else crop
         if self.crop not in ("random", "center", None):
             raise ValueError(f"unknown crop {crop!r}")
@@ -71,6 +88,8 @@ class SRPairs(Dataset):
         r = self.df.iloc[i]
         lr = torch.from_numpy(np.array(self._open(r.site, "lr")[r.row], dtype=np.float32)).clamp(min=0) / SCALE
         hr = torch.from_numpy(np.array(self._open(r.site, "hr")[r.row], dtype=np.float32)).clamp(min=0) / SCALE
+        if self.align:
+            hr = move(hr, -float(r.fit_down), -float(r.fit_right)).clamp(min=0)
         if self.crop:
             s = self.size // 2
             my, mx = lr.shape[1] - s, lr.shape[2] - s

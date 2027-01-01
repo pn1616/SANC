@@ -18,7 +18,7 @@ sys.path.insert(0, str(HERE.parent))          # repository root, for the `sanc` 
 from loader import make_loader                # noqa: E402
 
 KINDS = ("white", "asanc", "shuffled", "global", "reversed")
-CUTOFF = 0.35                                 # in units of the diagonal corner frequency, as in our paper
+CUTOFF = 0.25                                 # in units of the diagonal corner frequency, must equal CUTOFF in sr_noise.py
 
 
 def _standin_highpass(x):
@@ -37,8 +37,8 @@ def _standin_noise(kind, z, lr_up):
 
 
 if (HERE / "sr_noise.py").exists():
-    from sr_noise import highpass, make_noise  # noqa: E402
-    NOISE_SOURCE = "sr_noise"
+    from sr_noise import CUTOFF, highpass, make_noise  # noqa: E402
+    NOISE_SOURCE = f"sr_noise, cutoff {CUTOFF}, aligned pairs"   # stored with every model, so older ones are refused
 else:
     highpass, make_noise, NOISE_SOURCE = _standin_highpass, _standin_noise, "standin"
 
