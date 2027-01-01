@@ -47,7 +47,7 @@ When you add a file, change its status to "Added". Add a row for anything new.
 
 - Sites in different groups are at least 237 km apart. ES-LTERA, LERIDA-1 and SUDOUE-6 are neighbours, so they stay together.
 - Pairs with an estimated shift above 1 pixel (5 m) between the two images were removed from every site before training. The estimate is in the `shift_px` column.
-- `align_pairs.py` measures the remaining shift of every pair again (`fit_down`, `fit_right`), because the first estimate was too small. `loader.py` then moves the 5 m image onto the 10 m image. This is done the same way for training, validation and test, and for every method.
+- `align_pairs.py` measures the remaining shift of every pair again (`fit_down`, `fit_right`). On the real pairs this is only slightly better than the first estimate: bicubic PSNR on 200 validation pairs is 42.57 dB before lining up, 42.72 dB with the first estimate and 42.80 dB with the new one. `loader.py` then moves the 5 m image onto the 10 m image. This is done the same way for training, validation and test, and for every method.
 - At most 1,500 pairs per training site and 250 per validation or test site, chosen at random with seed 42.
 - Don't score the test sites before the full runs.
 

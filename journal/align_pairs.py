@@ -2,8 +2,10 @@
 
     python align_pairs.py --data /content/data --splits train val
 
-The first estimate (shift_down, shift_right, phase correlation) is too small: on test photos moved by a known amount
-it found about 60% of the movement, while this fit found all of it. The fit uses only the broad structure that both
+It refines the first estimate (shift_down, shift_right, phase correlation). On the real pairs both give shifts of
+about the same size, and the fit matches slightly better: bicubic PSNR 44.54 dB before lining up, 44.85 with the first
+estimate and 44.86 with the fit on training pairs; 42.57, 42.72 and 42.80 on validation pairs (200 pairs each).
+The fit uses only the broad structure that both
 satellites can see (r between 0.02 and 0.25). It finds the one movement per pair, by least squares, that brings the two
 images closest, with each band scaled to the same contrast. No trained model is involved.
 
