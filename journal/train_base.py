@@ -210,7 +210,7 @@ def main():
             raise SystemExit(f"{last} belongs to a different run (split {ck['split']}, {ck['steps']} steps). Use another --out folder.")
     else:
         mean, std = image_stats(args)
-        cfg = dict(mean=mean, std=std)
+        cfg = dict(mean=mean, std=std, keep_colour=float("inf"))   # may sharpen, may not change the average colour
     torch.manual_seed(args.seed)
     net = SwinSR(**cfg).to(dev)
     opt = torch.optim.AdamW(net.parameters(), lr=args.lr, weight_decay=1e-4, betas=(0.9, 0.99))

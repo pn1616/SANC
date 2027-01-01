@@ -1,6 +1,6 @@
 """The five noise types and the high-pass filter for the super-resolution paper (Madhav).
 
-    highpass(x)                  removes everything below the cutoff r = 0.35, (B,C,H,W) -> same shape
+    highpass(x)                  removes everything below the cutoff r = 0.25, (B,C,H,W) -> same shape
     make_noise(kind, z, lr_up)   colours white noise z; lr_up is the enlarged 10 m image from loader.py
 
 r is the distance from zero frequency divided by that of the corner of the spectrum, as in our paper.
@@ -8,7 +8,7 @@ Adapted from pipelines/12_reviews/adaptive_noise.py. There is no saliency map: e
 
 How A-SANC noise is made
   1. Cues, each in [0,1]: G gradient, E edge density, S local complexity. Score s = (G + E + S) / 3, smoothed.
-  2. The frequencies above the cutoff are split at r = 0.542 and 0.682. Each band then holds one third of
+  2. The frequencies above the cutoff are split at r = 0.504 and 0.667. Each band then holds one third of
      them, so equal weights give exactly the high-passed white noise.
   3. w~ = softmax(beta * (-1, 0, +1) * (2 s - 1)), gate c = |2 s - 1|, w = (1 - c) / 3 + c * w~.
      A high score moves noise to the finest band, a low score to the coarsest one.
@@ -37,8 +37,8 @@ import torch
 import torch.nn.functional as F
 
 KINDS = ("white", "asanc", "shuffled", "global", "reversed")
-CUTOFF = 0.35
-EDGES = (0.542, 0.682)                 # equal thirds of the frequencies above the cutoff
+CUTOFF = 0.25
+EDGES = (0.504, 0.667)                 # equal thirds of the frequencies above the cutoff
 BETA = math.log((1 + 5 ** 0.5) / 2)    # 0.4812, as in our paper
 EDGE_THRESHOLD = 0.25                  # on the normalised gradient, as in our paper
 WINDOW = 9                             # pixels
@@ -56,7 +56,7 @@ def _filter(x, mask):
 
 
 def highpass(x):
-    """Keeps r >= 0.35. Applying it twice changes nothing."""
+    """Keeps r >= 0.25. Applying it twice changes nothing."""
     return _filter(x, (radius(*x.shape[-2:], x.device) >= CUTOFF).float())
 
 
@@ -218,7 +218,7 @@ def plot(acc, lr_up, path):
     for k in KINDS:
         ax[0].plot(r, acc[k]["spec"], color=color[k], ls=style[k], lw=2, label=name[k])
     ax[0].axvline(CUTOFF, color="#898781", lw=1)
-    ax[0].text(CUTOFF - 0.01, 0.6, "cutoff 0.35", rotation=90, ha="right", va="center", color="#52514e")
+    ax[0].text(CUTOFF - 0.01, 0.6, f"cutoff {CUTOFF}", rotation=90, ha="right", va="center", color="#52514e")
     ax[0].set(title="Average spectrum of each noise type", xlabel="Frequency r (1 = corner)", ylabel="Power (plain white noise = 1)",
               xlim=(0, 1), ylim=(0, None))
     ax[0].legend(frameon=False, loc="lower right")
